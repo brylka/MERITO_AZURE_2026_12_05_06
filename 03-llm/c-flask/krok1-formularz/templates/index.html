@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Czat z Merit</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; font-size: 18px; }
+        textarea { width: 100%; font-size: 18px; }
+        button { font-size: 18px; margin-top: 0.5rem; }
+        .error { color: #b00020; }
+        .answer { background: #f2f2f2; padding: 1rem; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <h1>Czat z Merit (bez pamięci)</h1>
+
+    <form method="post">
+        <label for="question">Twoje pytanie:</label>
+        <textarea name="question" id="question" rows="3">{{ question }}</textarea>
+        <button type="submit">Wyślij</button>
+    </form>
+
+    {% if error %}
+        <p class="error">{{ error }}</p>
+    {% endif %}
+
+    {% if answer %}
+        <h2>Odpowiedź</h2>
+        <p class="answer">{{ answer }}</p>
+    {% endif %}
+</body>
+</html>
