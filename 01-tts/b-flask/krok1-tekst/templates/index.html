@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Tekst na mowę</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; font-size: 18px; }
+        textarea { width: 100%; font-size: 18px; }
+        button { font-size: 18px; margin-top: 0.5rem; }
+    </style>
+</head>
+<body>
+    <h1>Tekst na mowę (Azure Speech)</h1>
+
+    <form method="post">
+        <textarea name="text" rows="4" cols="60" required>{{ text }}</textarea>
+        <br>
+        <button type="submit">Przeczytaj</button>
+    </form>
+
+    {% if audio_b64 %}
+        <h2>Wynik</h2>
+        <audio controls autoplay src="data:audio/wav;base64,{{ audio_b64 }}"></audio>
+    {% endif %}
+</body>
+</html>
