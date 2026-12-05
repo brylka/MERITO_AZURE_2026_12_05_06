@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Mowa na tekst</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; font-size: 18px; }
+        button { font-size: 18px; padding: 0.4rem 1rem; }
+        .error { color: #b00020; }
+        .result { background: #f2f2f2; padding: 1rem; border-radius: 6px; min-height: 1.5em; }
+    </style>
+</head>
+<body>
+    <h1>Mowa na tekst (Azure Speech)</h1>
+
+    <button id="recordButton">🎤 Nagrywaj</button>
+    <button id="stopButton" disabled>⏹ Zatrzymaj</button>
+    <p id="status">Kliknij „Nagrywaj” i powiedz coś po polsku.</p>
+
+    <h2>Twoje nagranie</h2>
+    <audio id="playback" controls></audio>
+
+    <h2>Rozpoznany tekst</h2>
+    <p id="result" class="result"></p>
+
+    <script src="/static/wav-recorder.js"></script>
+    <script>
+        const recordButton = document.getElementById("recordButton");
+        const stopButton = document.getElementById("stopButton");
+        const statusText = document.getElementById("status");
+        const playback = document.getElementById("playback");
+        const result = document.getElementById("result");
+
+        const recorder = new WavRecorder();
+        let stream = null;
+
+        recordButton.onclick = async () => {
+            try {
+                // Przeglądarka zapyta o zgodę na użycie mikrofonu.
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (err) {
+                statusText.textContent = "Brak dostępu do mikrofonu: " + err.message;
+                statusText.className = "error";
+                return;
+            }
+            await recorder.start(stream);
+            recordButton.disabled = true;
+            stopButton.disabled = false;
+            statusText.className = "";
+            statusText.textContent = "Nagrywam... mów teraz.";
+        };
+
+        stopButton.onclick = async () => {
+            stopButton.disabled = true;
+            const wav = await recorder.stop();
+            stream.getTracks().forEach((track) => track.stop()); // wyłącza mikrofon
+            playback.src = URL.createObjectURL(wav);
+
+            statusText.textContent = `Wysyłam ${Math.round(wav.size / 1024)} KB do rozpoznania...`;
+            try {
+                // Wysyłamy sam plik WAV (bez formularza) i dostajemy odpowiedź w JSON.
+                const response = await fetch("/api/recognize", {
+                    method: "POST",
+                    headers: { "Content-Type": "audio/wav" },
+                    body: wav,
+                });
+                const data = await response.json();
+                if (!response.ok) {
+                    throw new Error(data.error);
+                }
+                result.textContent = data.text || "(nie rozpoznano mowy)";
+                statusText.textContent = "Gotowe.";
+            } catch (err) {
+                statusText.textContent = "Błąd: " + err.message;
+                statusText.className = "error";
+            }
+            recordButton.disabled = false;
+        };
+    </script>
+</body>
+</html>
