@@ -1,0 +1,9 @@
+# Sekrety – nigdy do repozytorium
+.env
+
+# Środowisko wirtualne i pliki Pythona
+.venv/
+__pycache__/
+
+# Pliki generowane przez skrypty
+*.wav
