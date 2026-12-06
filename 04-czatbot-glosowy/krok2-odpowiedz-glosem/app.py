@@ -1,0 +1,86 @@
+"""Krok 1: mówisz do mikrofonu, model odpowiada tekstem (STT -> LLM)."""
+import os
+import time
+import uuid
+
+from dotenv import load_dotenv
+from flask import Flask, jsonify, render_template, request, session
+
+from llm import ask
+from speech_service import read_wav, recognize
+
+load_dotenv()
+
+# Odpowiedzi będą czytane na głos (krok 2), więc prosimy o krótki, mówiony styl.
+SYSTEM_PROMPT = (
+    "Jesteś Merit, głosowym asystentem studentów uczelni Merito. "
+    "Odpowiadasz po polsku, krótko (najwyżej 2-3 zdania), językiem mówionym. "
+    "Nie używasz list, nagłówków, pogrubień, emoji ani linków, bo odpowiedź będzie czytana na głos. "
+    "Pytanie pochodzi z rozpoznawania mowy, więc może zawierać błędy: domyśl się, o co chodzi. "
+    "Zwracasz się do rozmówcy po imieniu, jeśli je znasz."
+)
+MAX_HISTORY = 10
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024  # maks. 10 MB nagrania
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
+
+# Historie rozmów w pamięci serwera (jak w module 03, krok C3).
+conversations: dict[str, list[dict]] = {}
+
+
+def get_history() -> list[dict]:
+    conversation_id = session.get("conversation_id")
+    if conversation_id not in conversations:
+        conversation_id = str(uuid.uuid4())
+        session["conversation_id"] = conversation_id
+        conversations[conversation_id] = []
+    return conversations[conversation_id]
+
+
+@app.route("/")
+def index():
+    return render_template("index.html", history=get_history())
+
+
+@app.route("/api/voice-chat", methods=["POST"])
+def voice_chat():
+    timings = {}  # ile milisekund trwał każdy etap
+
+    # 1. Mowa -> tekst (Azure AI Speech)
+    start = time.perf_counter()
+    try:
+        question = recognize(read_wav(request.get_data()))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except RuntimeError as exc:
+        return jsonify(error=f"Rozpoznawanie mowy: {exc}"), 502
+    timings["stt"] = round((time.perf_counter() - start) * 1000)
+
+    if not question:
+        return jsonify(error="Nie rozpoznano mowy. Spróbuj powiedzieć coś wyraźniej."), 400
+
+    # 2. Tekst -> odpowiedź modelu (z historią rozmowy)
+    history = get_history()
+    history.append({"role": "user", "content": question})
+    del history[:-MAX_HISTORY]
+    start = time.perf_counter()
+    try:
+        answer = ask([{"role": "system", "content": SYSTEM_PROMPT}] + history)
+    except Exception:
+        history.pop()
+        raise
+    timings["llm"] = round((time.perf_counter() - start) * 1000)
+    history.append({"role": "assistant", "content": answer})
+
+    return jsonify(question=question, answer=answer, timings=timings)
+
+
+@app.route("/api/reset", methods=["POST"])
+def reset():
+    conversations.pop(session.pop("conversation_id", None), None)
+    return jsonify(ok=True)
+
+
+if __name__ == "__main__":
+    app.run(debug=True)
