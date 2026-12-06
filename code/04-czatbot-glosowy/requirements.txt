@@ -1,0 +1,5 @@
+azure-cognitiveservices-speech==1.53.1
+openai==3.63.0
+google-genai==3.7.0
+python-dotenv==1.2.4
+flask==3.1.3

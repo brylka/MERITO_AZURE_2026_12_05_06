@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Czat z Merit</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; font-size: 18px; }
+        #chat { border: 1px solid #ccc; border-radius: 6px; padding: 1rem; min-height: 200px; }
+        .user { text-align: right; color: #0b5394; }
+        .assistant { background: #f2f2f2; padding: 0.5rem; border-radius: 6px; }
+        .error { color: #b00020; }
+        form { display: flex; gap: 0.5rem; margin-top: 1rem; }
+        input { flex: 1; font-size: 18px; }
+        button { font-size: 18px; }
+    </style>
+</head>
+<body>
+    <h1>Czat z Merit (historia na serwerze)</h1>
+
+    <div id="chat">
+        {# Historia zapisana na serwerze, wstawiona do strony przez Jinja #}
+        {% for message in history %}
+            <p class="{{ message.role }}">{{ message.content }}</p>
+        {% endfor %}
+    </div>
+    <form id="form">
+        <input id="question" autocomplete="off" placeholder="Napisz wiadomość..." autofocus>
+        <button type="submit">Wyślij</button>
+        <button type="button" id="reset">Nowa rozmowa</button>
+    </form>
+    <p id="info"></p>
+
+    <script>
+        const chat = document.getElementById("chat");
+        const form = document.getElementById("form");
+        const input = document.getElementById("question");
+        const info = document.getElementById("info");
+
+        function show(role, text) {
+            const p = document.createElement("p");
+            p.className = role;
+            p.textContent = text;
+            chat.appendChild(p);
+        }
+
+        form.onsubmit = async (event) => {
+            event.preventDefault();
+            const question = input.value.trim();
+            if (!question) return;
+            input.value = "";
+            show("user", question);
+
+            try {
+                const response = await fetch("/api/chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ message: question }),  // tylko nowe pytanie
+                });
+                if (!response.ok) {
+                    const data = await response.json().catch(() => ({}));
+                    throw new Error(data.error || `HTTP ${response.status}`);
+                }
+                const data = await response.json();
+                show("assistant", data.answer);
+                info.textContent = `Wiadomości w historii (na serwerze): ${data.history_length}`;
+            } catch (err) {
+                show("error", "Błąd: " + err.message);
+            }
+        };
+
+        document.getElementById("reset").onclick = async () => {
+            await fetch("/api/reset", { method: "POST" });
+            chat.innerHTML = "";
+            info.textContent = "";
+        };
+    </script>
+</body>
+</html>

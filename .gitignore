@@ -7,3 +7,10 @@ __pycache__/
 
 # Pliki generowane przez skrypty
 *.wav
+
+# Terraform (moduł 06): pliki state zawierają klucze
+.terraform/
+*.tfstate
+*.tfstate.*
+tfplan
+terraform.tfvars

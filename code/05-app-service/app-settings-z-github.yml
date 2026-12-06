@@ -1,0 +1,13 @@
+# Fragment pliku .github/workflows/main_app-czatbot-merito.yml
+# Dodatkowy krok w zadaniu "deploy", wstawiony PO kroku "Login to Azure".
+# Ustawia App Settings aplikacji z GitHub Secrets (sekrety) i GitHub Variables (zwykłe wartości).
+
+      - name: Set App Settings from GitHub
+        run: |
+          az webapp config appsettings set \
+            --name app-czatbot-merito \
+            --resource-group rg-czatbot-merito \
+            --settings \
+              SPEECH_KEY="${{ secrets.SPEECH_KEY }}" \
+              LLM_PROVIDER="${{ vars.LLM_PROVIDER }}" \
+            --output none

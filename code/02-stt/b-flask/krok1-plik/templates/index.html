@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Mowa na tekst</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; font-size: 18px; }
+        input, button { font-size: 18px; margin-top: 0.5rem; }
+        .error { color: #b00020; }
+        .result { background: #f2f2f2; padding: 1rem; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <h1>Mowa na tekst (Azure Speech)</h1>
+
+    <!-- enctype="multipart/form-data" jest wymagane, żeby formularz wysłał plik -->
+    <form method="post" enctype="multipart/form-data">
+        <label for="audio">Plik WAV (16 kHz, mono, 16 bit):</label><br>
+        <input type="file" name="audio" id="audio" accept=".wav,audio/wav">
+        <br>
+        <button type="submit">Rozpoznaj</button>
+    </form>
+
+    {% if error %}
+        <p class="error">{{ error }}</p>
+    {% endif %}
+
+    {% if text %}
+        <h2>Rozpoznany tekst</h2>
+        <p class="result">{{ text }}</p>
+    {% endif %}
+</body>
+</html>

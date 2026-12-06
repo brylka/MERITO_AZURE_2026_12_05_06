@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <title>Czatbot głosowy Merit</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; font-size: 18px; }
+        #chat { border: 1px solid #ccc; border-radius: 6px; padding: 1rem; min-height: 200px; }
+        .user { text-align: right; color: #0b5394; }
+        .assistant { background: #f2f2f2; padding: 0.5rem; border-radius: 6px; }
+        .error { color: #b00020; }
+        .controls { display: flex; gap: 0.5rem; margin-top: 1rem; }
+        button { font-size: 18px; padding: 0.4rem 1rem; }
+        #timings { color: #666; font-size: 15px; }
+    </style>
+</head>
+<body>
+    <h1>Czatbot głosowy Merit</h1>
+
+    <div id="chat">
+        {% for message in history %}
+            <p class="{{ message.role }}">{{ message.content }}</p>
+        {% endfor %}
+    </div>
+    <div class="controls">
+        <button id="recordButton">🎤 Mów</button>
+        <button id="stopButton" disabled>⏹ Wyślij</button>
+        <button id="resetButton">Nowa rozmowa</button>
+    </div>
+    <p id="status">Kliknij „Mów” i zadaj pytanie po polsku.</p>
+    <p id="timings"></p>
+    <audio id="player"></audio>
+
+    <script src="/static/wav-recorder.js"></script>
+    <script>
+        const chat = document.getElementById("chat");
+        const recordButton = document.getElementById("recordButton");
+        const stopButton = document.getElementById("stopButton");
+        const statusText = document.getElementById("status");
+        const timingsText = document.getElementById("timings");
+        const player = document.getElementById("player");
+
+        const recorder = new WavRecorder();
+        let stream = null;
+
+        function show(role, text) {
+            const p = document.createElement("p");
+            p.className = role;
+            p.textContent = text;
+            chat.appendChild(p);
+        }
+
+        function setStatus(text, isError = false) {
+            statusText.textContent = text;
+            statusText.className = isError ? "error" : "";
+        }
+
+        recordButton.onclick = async () => {
+            player.pause(); // przerywamy czytanie poprzedniej odpowiedzi
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            } catch (err) {
+                setStatus("Brak dostępu do mikrofonu: " + err.message, true);
+                return;
+            }
+            await recorder.start(stream);
+            recordButton.disabled = true;
+            stopButton.disabled = false;
+            setStatus("Słucham... mów teraz.");
+        };
+
+        stopButton.onclick = async () => {
+            stopButton.disabled = true;
+            const wav = await recorder.stop();
+            stream.getTracks().forEach((track) => track.stop()); // wyłącza mikrofon
+            setStatus("Rozpoznaję mowę i myślę nad odpowiedzią...");
+
+            try {
+                const response = await fetch("/api/voice-chat", {
+                    method: "POST",
+                    headers: { "Content-Type": "audio/wav" },
+                    body: wav,
+                });
+                const data = await response.json();
+                if (!response.ok) throw new Error(data.error);
+
+                show("user", data.question);
+                show("assistant", data.answer);
+                timingsText.textContent =
+                    `Czas: rozpoznawanie mowy ${data.timings.stt} ms, model ${data.timings.llm} ms` +
+                    (data.timings.tts ? `, synteza mowy ${data.timings.tts} ms` : "");
+
+                if (data.audio) {
+                    // Odtwarzamy odpowiedź: WAV zakodowany w base64 jako adres "data:".
+                    player.src = "data:audio/wav;base64," + data.audio;
+                    setStatus("Mówię...");
+                    await player.play();
+                    player.onended = () => setStatus("Gotowe. Kliknij „Mów”, żeby zadać kolejne pytanie.");
+                } else {
+                    setStatus(data.error || "Gotowe.", Boolean(data.error));
+                }
+            } catch (err) {
+                setStatus("Błąd: " + err.message, true);
+            }
+            recordButton.disabled = false;
+        };
+
+        document.getElementById("resetButton").onclick = async () => {
+            await fetch("/api/reset", { method: "POST" });
+            chat.innerHTML = "";
+            timingsText.textContent = "";
+            setStatus("Nowa rozmowa. Kliknij „Mów”.");
+        };
+    </script>
+</body>
+</html>
