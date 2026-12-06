@@ -29,6 +29,7 @@
     </div>
     <p id="status">Kliknij „Mów” i zadaj pytanie po polsku.</p>
     <p id="timings"></p>
+    <audio id="player"></audio>
 
     <script src="/static/wav-recorder.js"></script>
     <script>
@@ -37,6 +38,7 @@
         const stopButton = document.getElementById("stopButton");
         const statusText = document.getElementById("status");
         const timingsText = document.getElementById("timings");
+        const player = document.getElementById("player");
 
         const recorder = new WavRecorder();
         let stream = null;
@@ -54,6 +56,7 @@
         }
 
         recordButton.onclick = async () => {
+            player.pause(); // przerywamy czytanie poprzedniej odpowiedzi
             try {
                 stream = await navigator.mediaDevices.getUserMedia({ audio: true });
             } catch (err) {
@@ -83,9 +86,19 @@
 
                 show("user", data.question);
                 show("assistant", data.answer);
-                setStatus("Gotowe. Kliknij „Mów”, żeby zadać kolejne pytanie.");
                 timingsText.textContent =
-                    `Czas: rozpoznawanie mowy ${data.timings.stt} ms, model ${data.timings.llm} ms`;
+                    `Czas: rozpoznawanie mowy ${data.timings.stt} ms, model ${data.timings.llm} ms` +
+                    (data.timings.tts ? `, synteza mowy ${data.timings.tts} ms` : "");
+
+                if (data.audio) {
+                    // Odtwarzamy odpowiedź: WAV zakodowany w base64 jako adres "data:".
+                    player.src = "data:audio/wav;base64," + data.audio;
+                    setStatus("Mówię...");
+                    await player.play();
+                    player.onended = () => setStatus("Gotowe. Kliknij „Mów”, żeby zadać kolejne pytanie.");
+                } else {
+                    setStatus(data.error || "Gotowe.", Boolean(data.error));
+                }
             } catch (err) {
                 setStatus("Błąd: " + err.message, true);
             }

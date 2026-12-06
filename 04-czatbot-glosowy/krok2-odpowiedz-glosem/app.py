@@ -1,4 +1,5 @@
-"""Krok 1: mówisz do mikrofonu, model odpowiada tekstem (STT -> LLM)."""
+"""Krok 2: pełny czatbot głosowy (STT -> LLM -> TTS)."""
+import base64
 import os
 import time
 import uuid
@@ -7,11 +8,11 @@ from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, session
 
 from llm import ask
-from speech_service import read_wav, recognize
+from speech_service import read_wav, recognize, synthesize
 
 load_dotenv()
 
-# Odpowiedzi będą czytane na głos (krok 2), więc prosimy o krótki, mówiony styl.
+# Odpowiedzi są czytane na głos, więc prosimy o krótki, mówiony styl.
 SYSTEM_PROMPT = (
     "Jesteś Merit, głosowym asystentem studentów uczelni Merito. "
     "Odpowiadasz po polsku, krótko (najwyżej 2-3 zdania), językiem mówionym. "
@@ -73,7 +74,19 @@ def voice_chat():
     timings["llm"] = round((time.perf_counter() - start) * 1000)
     history.append({"role": "assistant", "content": answer})
 
-    return jsonify(question=question, answer=answer, timings=timings)
+    # 3. Odpowiedź -> mowa (Azure AI Speech)
+    start = time.perf_counter()
+    try:
+        audio = synthesize(answer)
+    except RuntimeError as exc:
+        # Tekst odpowiedzi już mamy, więc zwracamy go mimo błędu syntezy.
+        return jsonify(question=question, answer=answer, timings=timings,
+                       error=f"Synteza mowy: {exc}")
+    timings["tts"] = round((time.perf_counter() - start) * 1000)
+
+    # Plik WAV wysyłamy w JSON jako tekst base64 (jak w module 01).
+    audio_b64 = base64.b64encode(audio).decode("ascii")
+    return jsonify(question=question, answer=answer, audio=audio_b64, timings=timings)
 
 
 @app.route("/api/reset", methods=["POST"])
